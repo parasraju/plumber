@@ -1,111 +1,77 @@
-# Plumber: Code Leak, Clog, and AI Slop Inspector
+# Plumber
 
-[![Plumber grade](http://localhost:3000/badge/pallets/flask)](http://localhost:3000/r/pallets/flask)
-[![License: MIT](https://img.shields.io/badge/License-MIT-black.svg)](LICENSE)
-[![Python: 3.10+](https://img.shields.io/badge/Python-3.10%2B-black.svg)](https://python.org)
+<p align="center">
+  <img src="assets/banner.svg" alt="Plumber. Deterministic code leak, clog, and AI slop inspector." width="720">
+</p>
 
-**Plumber** is a deterministic, offline-capable code quality and anti-slop linter for the AI-agent era. Crafted with the **Vercel Design System**, it inspects any public GitHub repository (or local codebase) in milliseconds without requiring an LLM.
+<p align="center">Deterministic code leak, clog, and AI slop inspector.</p>
 
----
+<p align="center">
+  <a href="https://www.npmjs.com/package/plumber-linter"><img src="https://img.shields.io/npm/v/plumber-linter" alt="npm version"></a>
+  <a href="https://www.npmjs.com/package/plumber-linter"><img src="https://img.shields.io/npm/dm/plumber-linter" alt="npm downloads per month"></a>
+  <img src="https://img.shields.io/badge/python-3.10%2B-3776AB" alt="Python 3.10 or newer">
+  <img src="https://img.shields.io/badge/license-MIT-555555" alt="MIT license">
+</p>
 
-## What Plumber Catches
+## Why
 
-| Category | Tells & Anti-Patterns | Severity |
-| :--- | :--- | :--- |
-| **Leaks & Secrets** | Hardcoded OpenAI/Claude keys, AWS access IDs, committed `.env` secrets | `CRITICAL` |
-| **Clogs & Dead Code** | AI-elided comments (`// ... existing code ...`), empty stub functions, swallowed errors (`except: pass`, `catch {}`), unreachable statements after `return` | `HIGH` |
-| **AI Slop Tells** | Purple/violet default gradients, heavy neon blur shadows, chatbot conversational residue | `MEDIUM` |
-| **Pipes & Dependencies**| Hallucinated package imports, undeclared dependencies, dead `href="#"` links | `HIGH` / `MEDIUM` |
-| **Joints & Accessibility** | Clickable `<div>` without roles/keys, stripped focus outlines, empty tests lacking assertions | `HIGH` / `MEDIUM` |
+Plumber checks source for leaked secrets, elided AI edits, dead code, and inaccessible controls. A local scan applies those checks with fixed rules on your machine.
 
----
+## Scan
 
-## 30-Second Quick Start
+<p align="center">
+  <img src="assets/scan.svg" alt="Terminal output from plumber scan public/index.html" width="720">
+</p>
 
-### 1. Run the Local Web App (Vercel-Style Dev Server)
+The report is the output of `plumber scan public/index.html` in this repository.
+
+## Install
+
+Install the published package:
+
 ```bash
-python dev.py
-# Opens at http://localhost:3100 (or http://localhost:3000)
+npm install -g plumber-linter
 ```
-Features:
-- **Instant GitHub Scans**: Type any `owner/repo` or paste a GitHub URL to stream tarballs directly from GitHub CDN.
-- **Dynamic SVG Badges**: Add `[![Plumber grade](https://<your-domain>/badge/owner/repo)](https://<your-domain>/r/owner/repo)` to your README.
-- **Interactive Reports**: Filter by severity/category, full-text search, collapsible file cards.
-- **Exporting**: Download results as **Markdown**, **JSON**, **CSV**, or **Print/PDF**.
-- **AI Agent Fix Briefs**: Single-click copyable prompt for Claude Code, Codex, or Cursor to resolve all findings.
 
-### 2. Run the Terminal CLI
-Install Plumber in editable mode to use the `plumber` command directly from any terminal:
+On Python 3.10 or newer, install the Python package from a checkout:
+
 ```bash
 pip install -e .
+```
 
-# Inspect the current repository
+## Usage
+
+```bash
 plumber scan .
-
-# Stream and inspect any public GitHub repo directly in your terminal
-plumber scan pallets/flask
-plumber scan fastapi/fastapi
-
-# Export report in JSON, Markdown, or CSV
 plumber scan . --format json
 plumber scan . --format md
-
-# Enforce in CI (exits with code 1 if issues >= HIGH exist)
 plumber scan . --fail-on high
-
-# Block git commits containing secrets, .env files, or dead code
+plumber rules
 plumber install-hook
-
-# Remove the hook again
 plumber uninstall-hook
-
-# Preview and then remove unreachable dead code
 plumber clean .
 plumber clean . --write
-
-# View registered rule catalogue
-plumber rules
 ```
 
-The pre-commit hook inspects only staged files (reading them from the git index, so partially staged changes are respected). It always blocks leaks and `.env` files, and blocks other findings at or above `--fail-on` (default `HIGH`). Bypass a single commit with `git commit --no-verify`.
+The Python CLI also scans a public GitHub repository and starts a local server on port 3000.
 
-### 3. Integrations (Claude Code & Cursor)
-
-#### 🤖 Claude Code
-Plumber includes [`CLAUDE.md`](CLAUDE.md) at the repository root. Claude Code will automatically detect it and adhere to Plumber's anti-slop, secret leak, and code quality standards. You can instruct Claude:
-> *"Run `npx plumber-linter scan . --fail-on high` and resolve all findings."*
-
-#### ⚡ Cursor
-Plumber includes [`.cursorrules`](.cursorrules) and [`.cursor/rules/plumber.mdc`](.cursor/rules/plumber.mdc). Cursor will automatically prevent AI code elisions (`// ... existing code ...`), swallowed exceptions, and inaccessible UI components. Run `npx plumber-linter scan .` in terminal to audit your changes.
-
-### 4. Deploy to Vercel
-The repository includes a ready-to-deploy [`vercel.json`](vercel.json) and serverless handlers in [`api/`](api/):
 ```bash
-npm i -g vercel
-vercel deploy --prod
+plumber scan pallets/flask
+plumber server
 ```
 
----
+`--fail-on` exits with status 1 when a finding is at or above that severity. `plumber install-hook` blocks a commit that contains a secret, a `.env` file, or a finding at or above high. `plumber clean .` lists unreachable lines. `plumber clean . --write` removes those lines.
 
-## Architecture
+## What it catches
 
-- **`plumber/core/`**:
-  - `models.py`: Strongly typed dataclasses for `Issue`, `FileReport`, and `ScanReport`.
-  - `scoring.py`: Density-weighted score algorithm (0.0 to 100.0) and letter grades (A through F).
-  - `fetcher.py`: Memory-safe `.tar.gz` stream parser connecting directly to GitHub CDN without git binaries or API tokens.
-  - `engine.py`: Multi-language traversal and AST/regex rule coordinator.
-  - `hooks.py`: Git pre-commit hook installer, staged-file inspector, and dead-code cleaner.
-  - `badges.py` & `html_report.py`: High-contrast Vercel-style SVG badge and HTML dashboard generators.
-- **`plumber/rules/`**:
-  - `leaks.py`, `clogs.py`, `slop.py`, `pipes.py`, `joints.py`.
-- **`public/`**:
-  - `index.html`: Clean semantic frontend following the Vercel Design System.
-  - `site.css`: Monochrome dark/light theme tokens and layout styling.
-  - `site.js`: Client-side tab controller, theme toggle, and scan triggers.
-- **`api/`**:
-  - `report.py`, `badge.py`, `scan.py` (Vercel serverless handlers).
-
----
+| Category | Findings | Severity |
+| :--- | :--- | :--- |
+| Leaks | Hardcoded API keys, AWS access IDs, committed `.env` secrets | `CRITICAL` |
+| Clogs | Elided comments (`// ... existing code ...`), empty stubs, swallowed errors (`except: pass`, `catch {}`), unreachable code after `return` | `HIGH` |
+| Slop | Purple or violet default gradients, neon blur shadows, chatbot residue | `MEDIUM` |
+| Pipes | Phantom imports, undeclared dependencies, `href="#"` links | `HIGH`, `MEDIUM` |
+| Joints | Clickable `<div>` without a role or key handler, removed focus outlines, tests with no assertions | `HIGH`, `MEDIUM` |
 
 ## License
-MIT License.
+
+MIT. The Python package declares the license in `pyproject.toml`. The npm package declares it in `packages/cli/package.json`.

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="200" viewBox="0 0 880 200" role="img">
+  <title>Plumber</title>
+  <desc>Deterministic code leak, clog, and AI slop inspector.</desc>
+  <rect width="880" height="200" rx="16" fill="#141414"/>
+  <rect x="1.5" y="1.5" width="877" height="197" rx="14.5" fill="none" stroke="#3a3a3a"/>
+  <circle cx="96" cy="100" r="36" fill="none" stroke="#f4f4f5" stroke-width="3"/>
+  <rect x="92" y="64" width="8" height="72" rx="2" fill="#f4f4f5"/>
+  <rect x="72" y="96" width="48" height="8" rx="2" fill="#f4f4f5"/>
+  <text x="168" y="108" fill="#f4f4f5" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="56" font-weight="600">Plumber</text>
+  <text x="172" y="146" fill="#a1a1aa" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="18">Deterministic code leak, clog, and AI slop inspector</text>
+</svg>

@@ -67,7 +67,7 @@ plumber server
 | Category | Findings | Severity |
 | :--- | :--- | :--- |
 | Leaks | Hardcoded API keys, AWS access IDs, committed `.env` secrets | `CRITICAL` |
-| Clogs | Elided comments (`// ... existing code ...`), empty stubs, swallowed errors (`except: pass`, `catch {}`), unreachable code after `return` | `HIGH` |
+| Clogs | Placeholder comments that omit source (`clog/elided-code`), empty stubs, swallowed errors (`except: pass`, empty `catch`), unreachable code after `return` | `HIGH` |
 | Slop | Purple or violet default gradients, neon blur shadows, chatbot residue | `MEDIUM` |
 | Pipes | Phantom imports, undeclared dependencies, `href="#"` links | `HIGH`, `MEDIUM` |
 | Joints | Clickable `<div>` without a role or key handler, removed focus outlines, tests with no assertions | `HIGH`, `MEDIUM` |

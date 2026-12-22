@@ -77,7 +77,7 @@ export function renderHtmlReport(report, nonce) {
   const scoreText = Number.isFinite(Number(report.score)) ? Number(report.score).toFixed(1) : "0.0";
 
   return `<!DOCTYPE html>
-<html lang="en" data-theme="light">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -119,24 +119,7 @@ export function renderHtmlReport(report, nonce) {
       --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       --font-mono: ui-monospace, "SF Mono", Menlo, Monaco, Consolas, monospace;
     }
-    [data-theme="dark"] {
-      --bg: #1A1A1C;
-      --dot: #2D2D31;
-      --fg: #EDEDED;
-      --muted: #9E9E9E;
-      --faint: #606064;
-      --border: #3A3A3E;
-      --border-light: #2C2C30;
-      --surface: #222226;
-      --surface-alt: #1E1E22;
-      --titlebar: #2B2B30;
-      --titlebar-border: #38383D;
-      --accent-red: #EF5350;
-      --accent-orange: #FFA726;
-      --accent-yellow: #FBC02D;
-      --accent-blue: #42A5F5;
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
     html { scroll-behavior: smooth; }
     html, body {
       background-color: var(--bg);
@@ -177,7 +160,7 @@ export function renderHtmlReport(report, nonce) {
       color: var(--fg);
       text-decoration: none;
     }
-    .brand svg { width: 16px; height: 16px; fill: currentColor; }
+    .brand img { width: 20px; height: 20px; object-fit: contain;  }
     .brand-sep { color: var(--border); }
     .repo-link {
       color: var(--fg);
@@ -270,12 +253,7 @@ export function renderHtmlReport(report, nonce) {
       padding: 32px 0 80px;
       min-height: 75vh;
     }
-    [data-theme="dark"] .report-sky-zone {
-      border-color: var(--border);
-      background-color: var(--bg);
-      background-image: none;
-    }
-    @media (max-width: 640px) {
+@media (max-width: 640px) {
       .report-sky-zone {
         margin: 0 8px 20px;
         border-radius: 14px;
@@ -296,11 +274,7 @@ export function renderHtmlReport(report, nonce) {
       gap: 12px;
       flex-wrap: wrap;
     }
-    [data-theme="dark"] .toolbar {
-      background: rgba(30, 30, 34, 0.92);
-      border-color: rgba(255, 255, 255, 0.14);
-    }
-    .toolbar-left, .toolbar-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.toolbar-left, .toolbar-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .toolbar-chips { display: flex; align-items: center; gap: 6px; }
     .sev-chip {
       display: inline-flex;
@@ -349,12 +323,7 @@ export function renderHtmlReport(report, nonce) {
       overflow: hidden;
       scroll-margin-top: 16px;
     }
-    [data-theme="dark"] .files-sidebar, [data-theme="dark"] .file-card {
-      background: #1e1e22;
-      border-color: rgba(255, 255, 255, 0.12);
-      color: #ededed;
-    }
-    .sidebar-head, .file-card-header {
+.sidebar-head, .file-card-header {
       background: linear-gradient(180deg, #f7f7f7 0%, #ececec 50%, #e1e1e1 100%);
       border-bottom: 1px solid #d5d5d5;
       padding: 8px 12px;
@@ -365,11 +334,7 @@ export function renderHtmlReport(report, nonce) {
       font-size: 12px;
       font-weight: 600;
     }
-    [data-theme="dark"] .sidebar-head, [data-theme="dark"] .file-card-header {
-      background: linear-gradient(180deg, #2c2c32 0%, #24242a 100%);
-      border-bottom-color: #38383e;
-    }
-    .file-path-title {
+.file-path-title {
       font-family: var(--font-mono);
       font-size: 12px;
       font-weight: 600;
@@ -428,8 +393,7 @@ export function renderHtmlReport(report, nonce) {
       overflow-x: auto;
       -webkit-overflow-scrolling: touch;
     }
-    [data-theme="dark"] .issue-code { background: #141416; border-color: #34343a; color: #ededed; }
-    .issue-fix { font-size: 12.5px; color: var(--muted); word-break: break-word; }
+.issue-fix { font-size: 12.5px; color: var(--muted); word-break: break-word; }
     .issue-fix strong { color: var(--fg); }
 
     .clean-state {
@@ -440,8 +404,7 @@ export function renderHtmlReport(report, nonce) {
       border: 1px solid rgba(0, 0, 0, 0.14);
       box-shadow: 0 18px 42px rgba(0, 20, 60, 0.22);
     }
-    [data-theme="dark"] .clean-state { background: #1e1e22; border-color: rgba(255, 255, 255, 0.12); }
-    .clean-state h3 { font-size: 18px; font-weight: 700; margin-bottom: 6px; }
+.clean-state h3 { font-size: 18px; font-weight: 700; margin-bottom: 6px; }
     .clean-state p { color: var(--muted); }
 
     .report-plain-zone {
@@ -676,7 +639,7 @@ export function renderHtmlReport(report, nonce) {
     <div class="top-bar-inner">
       <div class="top-bar-left">
         <a href="/" class="brand" title="Plumber Homepage">
-          <svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm1 14.93V19a1 1 0 0 1-2 0v-2.07A8.005 8.005 0 0 1 4.07 10H6a1 1 0 0 1 0-2H4.07A8.005 8.005 0 0 1 11 3.07V5a1 1 0 0 1 2 0V3.07A8.005 8.005 0 0 1 19.93 10H18a1 1 0 0 1 0 2h1.93A8.005 8.005 0 0 1 13 16.93zM12 7a5 5 0 1 0 5 5 5 5 0 0 0-5-5z"/></svg>
+          <img src="/favicon.svg" alt="" width="20" height="20">
           plumber
         </a>
         <span class="brand-sep">/</span>
@@ -685,7 +648,6 @@ export function renderHtmlReport(report, nonce) {
       </div>
       <div class="top-actions">
         <button class="btn-utility" type="button" id="copyBadgeBtn">Copy Badge</button>
-        <button class="btn-utility" type="button" id="themeToggleBtn"><span id="themeBtnText">Dark Mode</span></button>
         <a href="/" class="btn-utility btn-primary">Scan Another Repo</a>
       </div>
     </div>
@@ -777,19 +739,6 @@ export function renderHtmlReport(report, nonce) {
       const SEVS = ["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"];
       const activeSevs = new Set(SEVS);
       const $ = (id) => document.getElementById(id);
-
-      const savedTheme = localStorage.getItem("plumber-theme") || "light";
-      document.documentElement.setAttribute("data-theme", savedTheme);
-      const themeBtnText = $("themeBtnText");
-      if (themeBtnText) themeBtnText.textContent = savedTheme === "light" ? "Dark Mode" : "Light Mode";
-
-      $("themeToggleBtn")?.addEventListener("click", () => {
-        const cur = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
-        const next = cur === "light" ? "dark" : "light";
-        document.documentElement.setAttribute("data-theme", next);
-        localStorage.setItem("plumber-theme", next);
-        if (themeBtnText) themeBtnText.textContent = next === "light" ? "Dark Mode" : "Light Mode";
-      });
 
       $("backToTopBtn")?.addEventListener("click", () => {
         window.scrollTo({ top: 0, behavior: "smooth" });

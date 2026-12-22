@@ -1,35 +1,100 @@
 /**
- * Plumber Frontend Logic: Navigation, Form, Tabs, Theme, and Badge Generator
+ * Plumber Frontend Logic: Navigation, Form, Tabs, Motion, and Badge Generator
  */
 (() => {
   const $ = (id) => document.getElementById(id);
   const store = {
-    get(k) { try { return localStorage.getItem(k); } catch { return null; } },
-    set(k, v) { try { localStorage.setItem(k, v); } catch {} }
+    get(k) {
+      try {
+        return localStorage.getItem(k);
+      } catch {
+        return null;
+      }
+    },
+    set(k, v) {
+      try {
+        localStorage.setItem(k, v);
+      } catch {}
+    },
   };
 
-  // 1. Theme Management (defaults to light mode warm ivory)
-  const savedTheme = store.get("plumber-theme") || "light";
-  document.documentElement.setAttribute("data-theme", savedTheme);
-
-  const themeBtn = $("themeToggleBtn");
-  const updateThemeLabel = (theme) => {
-    if (!themeBtn) return;
-    const labelSpan = themeBtn.querySelector("span");
-    if (labelSpan) {
-      labelSpan.textContent = theme === "light" ? "Dark Mode" : "Light Mode";
-    }
-  };
-  updateThemeLabel(savedTheme);
-
-  if (themeBtn) {
-    themeBtn.addEventListener("click", () => {
-      const current = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
-      const next = current === "light" ? "dark" : "light";
-      document.documentElement.setAttribute("data-theme", next);
-      store.set("plumber-theme", next);
-      updateThemeLabel(next);
+  // 1. Animation preferences
+  const motionBtn = $("motionToggle");
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const movies = [...document.querySelectorAll("[data-movie]")];
+  const decorativeMedia = [...document.querySelectorAll("[data-motion-animated]")];
+  let explicitMotion = store.get("plumber-motion");
+  // GIPHY is an external media source: fall back to a local still if it is unavailable.
+  decorativeMedia.forEach((media) => {
+    media.addEventListener("error", () => {
+      const fallback = media.dataset.giphyFallback;
+      if (fallback && media.getAttribute("src") !== fallback)
+        media.setAttribute("src", fallback);
     });
+  });
+  function refreshMovies() {
+    const globallyPaused = document.documentElement.dataset.motion === "off";
+    movies.forEach((movie) => {
+      const media = movie.querySelector(".demo-animation");
+      const control = movie.querySelector("[data-demo-toggle]");
+      if (!media || !control) return;
+      const paused = globallyPaused || movie.dataset.paused === "true";
+      const nextSource = paused ? media.dataset.poster : media.dataset.animated;
+      if (nextSource && media.getAttribute("src") !== nextSource)
+        media.setAttribute("src", nextSource);
+      control.textContent = paused ? "▶ play demo" : "❚❚ pause demo";
+      control.setAttribute("aria-pressed", String(paused));
+      control.disabled = globallyPaused;
+    });
+  }
+  movies.forEach((movie) => {
+    movie.querySelector("[data-demo-toggle]")?.addEventListener("click", () => {
+      movie.dataset.paused = movie.dataset.paused === "true" ? "false" : "true";
+      refreshMovies();
+    });
+  });
+  function applyMotion() {
+    const paused = explicitMotion === "off" ||
+      (explicitMotion !== "on" && reducedMotion.matches);
+    document.documentElement.dataset.motion = paused ? "off" : "on";
+    if (motionBtn) {
+      motionBtn.textContent = paused ? "Play GIFs & motion" : "Pause motion";
+      motionBtn.setAttribute("aria-pressed", String(paused));
+    }
+    decorativeMedia.forEach((media) => {
+      const nextSource = paused ? media.dataset.motionPoster : media.dataset.motionAnimated;
+      if (nextSource && media.getAttribute("src") !== nextSource)
+        media.setAttribute("src", nextSource);
+    });
+    refreshMovies();
+  }
+  if (motionBtn)
+    motionBtn.addEventListener("click", () => {
+      explicitMotion = document.documentElement.dataset.motion === "off" ? "on" : "off";
+      store.set("plumber-motion", explicitMotion);
+      applyMotion();
+    });
+  if (typeof reducedMotion.addEventListener === "function")
+    reducedMotion.addEventListener("change", applyMotion);
+  applyMotion();
+
+  // Scroll-triggered reveal, progressively enhanced (all content visible without JS).
+  if ("IntersectionObserver" in window && !reducedMotion.matches) {
+    document.documentElement.classList.add("scroll-reveal-active");
+    const reveal = new IntersectionObserver(
+      (entries, observer) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add("revealed");
+            observer.unobserve(entry.target);
+          }
+        });
+      },
+      { rootMargin: "0px 0px -5% 0px", threshold: 0.12 },
+    );
+    document
+      .querySelectorAll(".reveal-on-scroll")
+      .forEach((item) => reveal.observe(item));
   }
 
   // 1b. Mobile Navigation Drawer
@@ -49,14 +114,20 @@
 
     // Close when tapping any link or action inside
     navLinks.addEventListener("click", (e) => {
-      if (e.target.closest(".nav-link") || e.target.closest("#themeToggleBtn")) {
+      if (
+        e.target.closest(".nav-link") ||
+        e.target.closest("#motionToggle")
+      ) {
         setNavState(false);
       }
     });
 
     // Close on click outside
     document.addEventListener("click", (e) => {
-      if (!e.target.closest(".site-nav") && navLinks.classList.contains("mobile-open")) {
+      if (
+        !e.target.closest(".site-nav") &&
+        navLinks.classList.contains("mobile-open")
+      ) {
         setNavState(false);
       }
     });
@@ -75,20 +146,19 @@
     const modal = $(modalId);
     if (!trigger || !modal) return;
 
-    const openModal = () => modal.classList.add("open");
-    const closeModal = () => modal.classList.remove("open");
+    const openModal = () => {
+      modal.classList.add("open");
+      $(closeIds[0])?.focus();
+    };
+    const closeModal = () => {
+      modal.classList.remove("open");
+      trigger.focus();
+    };
 
     trigger.addEventListener("click", (e) => {
       e.preventDefault();
       openModal();
     });
-    trigger.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" || e.key === " ") {
-        e.preventDefault();
-        openModal();
-      }
-    });
-
     closeIds.forEach((id) => {
       const btn = $(id);
       if (btn) btn.addEventListener("click", closeModal);
@@ -97,17 +167,36 @@
     modal.addEventListener("click", (e) => {
       if (e.target === modal) closeModal();
     });
+    modal.addEventListener("keydown", (e) => {
+      if (!modal.classList.contains("open")) return;
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        closeModal();
+      } else if (e.key === "Tab") {
+        const focusable = [
+          ...modal.querySelectorAll("button:not([disabled]), a[href]"),
+        ];
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    });
   }
 
-  // Single global Escape listener for all open dialogs
-  window.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") {
-      document.querySelectorAll(".modal-backdrop.open, .retro-modal-backdrop.open").forEach((m) => m.classList.remove("open"));
-    }
-  });
-
-  setupModal("aboutTrigger", "aboutModal", ["closeAboutBtn", "confirmAboutBtn"]);
-  setupModal("changelogTrigger", "changelogModal", ["closeChangelogBtn", "confirmChangelogBtn"]);
+  setupModal("aboutTrigger", "aboutModal", [
+    "closeAboutBtn",
+    "confirmAboutBtn",
+  ]);
+  setupModal("changelogTrigger", "changelogModal", [
+    "closeChangelogBtn",
+    "confirmChangelogBtn",
+  ]);
 
   // 3. Toast Notifications
   let toastTimer;
@@ -173,10 +262,17 @@
   const REPO_RE = /^[A-Za-z0-9._-]{1,100}$/;
 
   function parseRepo(text) {
-    const clean = text.trim().replace(/^(?:https?:\/\/)?(?:www\.)?github\.com\//i, "");
+    const clean = text
+      .trim()
+      .replace(/^(?:https?:\/\/)?(?:www\.)?github\.com\//i, "");
     let [owner = "", repo = ""] = clean.split(/[/#?]/);
     repo = repo.replace(/\.git$/i, "");
-    if (OWNER_RE.test(owner) && REPO_RE.test(repo) && repo !== "." && repo !== "..") {
+    if (
+      OWNER_RE.test(owner) &&
+      REPO_RE.test(repo) &&
+      repo !== "." &&
+      repo !== ".."
+    ) {
       return `${owner}/${repo}`;
     }
     return null;
@@ -199,7 +295,8 @@
     }
   }
 
-  const lastScanned = store.get("plumber-last-repo") || "pallets/flask";
+  const lastScanned =
+    parseRepo(store.get("plumber-last-repo") || "") || "pallets/flask";
   updateBadgeSnippet(lastScanned);
 
   // 8. Scan Form Handler
@@ -237,7 +334,7 @@
     const started = Date.now();
     statusArea.innerHTML = `
       <div class="status-pill retro-status-pill">
-        <img src="/gifs/popcat.gif" class="ticker-gif" alt="Inspecting code" width="24" height="24">
+        <img src="${document.documentElement.dataset.motion === "off" ? "/gifs/vibegif/consolelog-spam-poster.webp" : "/gifs/vibegif/consolelog-spam.gif"}" class="ticker-gif" alt="Inspecting code" width="24" height="24">
         <span class="spinner retro-spinner" aria-hidden="true"></span>
         <span id="scanTimerLabel">Connecting to GitHub CDN... 0s</span>
       </div>
@@ -247,7 +344,12 @@
     if (activeInterval) clearInterval(activeInterval);
     activeInterval = setInterval(() => {
       const secs = Math.round((Date.now() - started) / 1000);
-      const stage = secs < 3 ? "Streaming repository tarball..." : secs < 6 ? "Sandboxed extraction..." : "Inspecting code leaks & slop...";
+      const stage =
+        secs < 3
+          ? "Streaming repository tarball..."
+          : secs < 6
+            ? "Sandboxed extraction..."
+            : "Inspecting code leaks & slop...";
       if (timerLabel) {
         timerLabel.textContent = `${stage} (${slug}) ${secs}s`;
       }
@@ -261,12 +363,17 @@
       const response = await fetch(`/r/${slug}`, { signal: controller.signal });
       if (!response.ok) {
         let errData = {};
-        try { errData = JSON.parse(response.headers.get("X-Plumber-Error") || "{}"); } catch {}
-        throw new Error(errData.message || `Scan failed with HTTP ${response.status}`);
+        try {
+          errData = JSON.parse(response.headers.get("X-Plumber-Error") || "{}");
+        } catch {}
+        throw new Error(
+          errData.message || `Scan failed with HTTP ${response.status}`,
+        );
       }
 
       store.set("plumber-last-repo", slug);
 
+      clearTimeout(abortTimeout);
       // Clean up scanning timers and state before navigating so bfcache retains an active form
       clearInterval(activeInterval);
       activeInterval = null;
@@ -282,13 +389,15 @@
       isScanning = false;
       if (scanBtn) scanBtn.disabled = false;
 
-      const msg = err.name === "AbortError" ? "Scan timed out (over 65s)." : err.message;
+      const msg =
+        err.name === "AbortError" ? "Scan timed out (over 65s)." : err.message;
       statusArea.innerHTML = `
         <div class="error-pill retro-error-pill">
-          <b>Unable to complete scan:</b> ${msg}<br>
+          <b>Unable to complete scan:</b> <span id="scanErrorMessage"></span><br>
           <span style="font-size:11px;opacity:0.85">Very large repositories can be scanned locally with the Plumber CLI.</span>
         </div>
       `;
+      $("scanErrorMessage").textContent = msg;
     }
   }
 
@@ -312,6 +421,7 @@
   // 9. Sample Repository Chips Click Handler (populates repository input)
   document.querySelectorAll("[data-sample]").forEach((pill) => {
     pill.addEventListener("click", () => {
+      if (isScanning) return;
       resetScanState();
       const slug = pill.dataset.sample;
       if (input) {

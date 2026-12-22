@@ -86,3 +86,9 @@ test("web inspector offers conservative guidance for multiline dead code", () =>
   assert.match(finding.fix, /entire unreachable statement/);
   assert.match(finding.fix, /never just its first line/);
 });
+
+
+test("report remains light without a dark-mode control or persisted theme", () => {
+  const html = renderHtmlReport(runInspection([], "demo", "demo"), NONCE);
+  assert.doesNotMatch(html, /themeToggleBtn|plumber-theme|Dark Mode|data-theme="dark"/);
+});

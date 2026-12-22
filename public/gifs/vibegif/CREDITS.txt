@@ -1,0 +1,8 @@
+Animated GIF assets from VibeGIF, CC0 1.0 Universal (public domain dedication).
+Source: https://github.com/direct-img/vibegif.direct-img.link
+Gallery: https://vibegif.direct-img.link/
+License: https://github.com/direct-img/vibegif.direct-img.link/blob/main/LICENSE
+
+Original library paths: code/type, flowstate/glow, bug/squash, error/bug,
+security/shield, firsttry/suspicious, rubberduck/talk, consolelog/spam,
+compiling/wait. Posters are static WebP frames derived from the original public-domain GIFs. The console-log GIF is copied without modification.

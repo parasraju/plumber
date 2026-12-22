@@ -74,9 +74,9 @@ function packFile(root, name, body) {
   return full;
 }
 
-test('package metadata is 1.4.0 and still has only the two runtime dependencies', () => {
+test('package metadata is 1.4.1 and still has only the two runtime dependencies', () => {
   const pkg = require('../package.json');
-  assert.equal(pkg.version, '1.4.0');
+  assert.equal(pkg.version, '1.4.1');
   assert.equal(
     pkg.description,
     'Plumber as an MCP server — let your AI coding agent scan repos and GitHub Actions workflows for leaked secrets, dead code, and AI slop, with fixes in plain English. Add your own checks with custom rule packs. Check one pipeline config before you commit it.'

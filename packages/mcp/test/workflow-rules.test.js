@@ -566,7 +566,7 @@ test('mcp server speaks stdio and keeps the original three tool schemas', async 
   const client = new Client({ name: 'plumber-mcp-test', version: '1.1.0' }, { capabilities: {} });
   await client.connect(transport);
   try {
-    assert.deepEqual(client.getServerVersion(), { name: 'plumber-mcp', version: '1.4.0' });
+    assert.deepEqual(client.getServerVersion(), { name: 'plumber-mcp', version: '1.4.1' });
     const listed = await client.listTools();
     assert.deepEqual(listed.tools.map((tool) => tool.name), ['plumber_scan', 'plumber_list_rules', 'plumber_scan_text', 'plumber_scan_config', 'plumber_fix']);
     assert.equal(listed.tools.length, 5);
@@ -624,5 +624,19 @@ test('mcp server speaks stdio and keeps the original three tool schemas', async 
   } finally {
     await client.close();
     removeRepo(empty);
+  }
+});
+
+test('directory scan skips dangling and cyclic symlinks and does not follow file links', () => {
+  const root = writeRepo({ 'app.js': '// existing code\n' });
+  try {
+    fs.symlinkSync(path.join(root, 'missing.js'), path.join(root, 'dangling.js'));
+    fs.symlinkSync(root, path.join(root, 'cycle'), 'dir');
+    fs.symlinkSync(path.join(root, 'app.js'), path.join(root, 'duplicate.js'));
+    const report = scanLocalDirectory(root);
+    assert.equal(report.total_files, 1);
+    assert.equal(report.issues.filter((issue) => issue.rule_id === 'clog/elided-code').length, 1);
+  } finally {
+    removeRepo(root);
   }
 });

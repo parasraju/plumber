@@ -83,7 +83,15 @@ function scanLocalDirectory(dirPath, options) {
   const fileReports = [];
 
   function walk(current, onlyWorkflows) {
-    const stat = fs.statSync(current);
+    let stat;
+    try {
+      stat = fs.lstatSync(current);
+    } catch (err) {
+      if (err && ['ENOENT', 'EACCES', 'EPERM', 'ELOOP', 'ENOTDIR'].includes(err.code)) return;
+      throw err;
+    }
+    // Don't follow symlinks: they may be broken, cyclic or outside the target.
+    if (stat.isSymbolicLink()) return;
     if (stat.isFile()) {
       const ext = path.extname(current).toLowerCase();
       const base = path.basename(current);

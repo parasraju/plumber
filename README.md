@@ -60,7 +60,7 @@ plumber scan pallets/flask
 plumber server
 ```
 
-`--fail-on` exits with status 1 when a finding is at or above that severity. `plumber install-hook` blocks a commit that contains a secret, a `.env` file, or a finding at or above high. `plumber clean .` lists unreachable lines. `plumber clean . --write` removes those lines.
+`--fail-on` exits with status 1 when a finding is at or above that severity. `plumber install-hook` blocks a commit that contains a secret, a `.env` file, or a finding at or above high. `plumber clean .` lists unreachable lines. `plumber clean . --write` removes only conservative single-line statements; ambiguous or multiline findings are left for manual review.
 
 ## What it catches
 

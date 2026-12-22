@@ -12,6 +12,7 @@ const https = require('https');
 const readline = require('readline');
 const { execFileSync } = require('child_process');
 const yaml = require('js-yaml');
+const vm = require('node:vm');
 
 const API_BASE = process.env.PLUMBER_API_URL || 'http://localhost:3100';
 const HOOK_MARKER = '# plumber-managed-hook';
@@ -247,7 +248,7 @@ function scanLocalDirectory(dirPath) {
 
     if (stat.isDirectory()) {
       const base = path.basename(current);
-      if (skipDirs.has(base) || (base.startsWith('.') && base !== '.' && base !== '.github' && base !== '.circleci')) return;
+      if (current !== dirPath && (skipDirs.has(base) || (base.startsWith('.') && base !== '.' && base !== '.github' && base !== '.circleci'))) return;
       const entries = fs.readdirSync(current);
       for (const entry of entries) {
         walk(path.join(current, entry));
@@ -271,11 +272,19 @@ function scanLocalDirectory(dirPath) {
   };
 }
 
+// Match test/spec path segments rather than unrelated names such as latest.js.
+function isTestPath(relPath) {
+  const base = path.basename(relPath);
+  return /(?:^|[\/._-])(?:__tests__|tests?|specs?|testing)(?:[\/._-]|$)/i.test(relPath)
+    || /[a-z0-9](?:Tests?|Specs?)\.\w+$/.test(base)
+    || base.toLowerCase() === 'conftest.py';
+}
+
 function inspectFile(relPath, content, lines, ext) {
   const issues = [];
   const lower = content.toLowerCase();
   const base = path.basename(relPath);
-  const isTest = relPath.toLowerCase().includes('test') || relPath.toLowerCase().includes('spec');
+  const isTest = isTestPath(relPath);
 
   // Environment files must never be committed
   if (base.startsWith('.env') && !ENV_TEMPLATE_RE.test(base)) {
@@ -345,7 +354,7 @@ function inspectFile(relPath, content, lines, ext) {
       severity: 'HIGH',
       line: dead.line,
       evidence: dead.evidence.slice(0, 100),
-      fix: dead.removable ? "Delete this unreachable line or run 'plumber clean <path> --write'." : 'Remove the constant-false branch and its body.'
+      fix: dead.removable ? "Delete this unreachable line or run 'plumber clean <path> --write'." : 'Review the unreachable statement or branch and remove it manually.'
     });
   }
 
@@ -1262,10 +1271,39 @@ function findDeadCode(content, ext) {
 
     const target = findUnreachable(lines, idx, indentOf(line), skip, isPy);
     if (target !== null) {
-      found.push({ line: target + 1, reason: `Unreachable statement after '${terminator[1]}'`, evidence: lines[target].trim(), removable: true });
+      found.push({ line: target + 1, reason: `Unreachable statement after '${terminator[1]}'`, evidence: lines[target].trim(), removable: canRemoveLine(lines, idx, target, isPy) });
     }
   }
   return found;
+}
+
+// The detector is line-based; a finding can be the first line of a
+// multiline statement. Only offer auto-removal for conservative, complete
+// one-line statements. Ambiguous syntax remains visible for manual review.
+function canRemoveLine(lines, terminator, target, isPy) {
+  const candidate = lines[target].trim();
+  const previous = lines[terminator].trim();
+  const indentOf = (line) => line.length - line.replace(/^[ \t]+/, '').length;
+  if (indentOf(lines[terminator]) !== indentOf(lines[target])) return false;
+  // A declaration can still affect hoisting/scope even after a return. Keep
+  // only simple calls with scalar arguments (and Python pass) eligible.
+  const atom = /(?:[A-Za-z_$][\w$.]*|-?\d+(?:\.\d+)?|'[^'\\]*'|"[^"\\]*")/.source;
+  const call = new RegExp('^[A-Za-z_$][\\w$.]*\\((?:' + atom + '(?:\\s*,\\s*' + atom + ')*)?\\)' + (isPy ? '$' : ';$'));
+  if (!call.test(candidate) && !(isPy && candidate === 'pass')) return false;
+  if (isPy) return true;
+  // In JavaScript an unbraced conditional may control only the return,
+  // even when the following statement has the same visual indentation.
+  // Require a definite boundary before the terminator and explicit ;.
+  const before = lines.slice(0, terminator).reverse().map((line) => line.trim())
+    .find((line) => line && !line.startsWith('//') && !line.startsWith('/*') && !line.startsWith('*'));
+  if (!previous.endsWith(';') || !before || !/[{;]$/.test(before) ||
+      /^(?:if|else|while|for|with|do)\b/.test(before)) return false;
+  try {
+    new vm.Script('function __plumber_check__() {\n' + candidate + '\n}');
+    return true;
+  } catch (_) {
+    return false;
+  }
 }
 
 function markMultilineStrings(lines, skip, quotes) {
@@ -1746,7 +1784,11 @@ function runClean(argv) {
     let content;
     try { content = fs.readFileSync(file, 'utf8'); } catch (_) { continue; }
 
-    const dead = findDeadCode(content, ext).filter((d) => d.removable);
+    const findings = findDeadCode(content, ext);
+    for (const finding of findings.filter((d) => !d.removable)) {
+      console.log(`  ${path.relative(process.cwd(), file)}:L${finding.line}: left unchanged (manual review required)`);
+    }
+    const dead = findings.filter((d) => d.removable);
     if (dead.length === 0) continue;
 
     const doomed = new Set(dead.map((d) => d.line));

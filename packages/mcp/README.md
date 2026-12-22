@@ -295,6 +295,9 @@ The secret-format rule above does not check Python files. The banned-marker rule
 
 ## Changelog
 
+## 1.4.1
+- Skip dangling, cyclic and other symlinks during directory scans so they cannot abort or escape the scan.
+
 ## 1.4.0
 New tool plumber_fix: pins actions to the SHAs you pass and returns the fixed config text; everything else is reported, not changed.
 

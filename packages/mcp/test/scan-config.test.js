@@ -125,7 +125,7 @@ function ids(result) {
 
 test('tools/list adds only plumber_scan_config and list_rules stays on the 26 built-ins', async () => {
   await withClient(undefined, async (client) => {
-    assert.deepEqual(client.getServerVersion(), { name: 'plumber-mcp', version: '1.4.0' });
+    assert.deepEqual(client.getServerVersion(), { name: 'plumber-mcp', version: '1.4.1' });
     const listed = await client.listTools();
     assert.deepEqual(listed.tools.map((tool) => tool.name), [
       'plumber_scan',

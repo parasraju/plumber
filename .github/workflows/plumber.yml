@@ -31,13 +31,15 @@ jobs:
         with:
           node-version: "20"
 
-      - name: Install CLI dependencies
-        run: npm install --prefix packages/cli
+      - name: Install npm package dependencies
+        run: |
+          npm install --prefix packages/cli
+          npm install --prefix packages/mcp
 
       - name: Run Test Suite
         run: |
           python -m unittest discover tests
-          node --test functions/_shared/report-xss.test.mjs packages/cli/test/format.test.js packages/cli/test/workflow.test.js packages/cli/test/symlink.test.js packages/cli/test/gitlab.test.js
+          node --test functions/_shared/report-xss.test.mjs packages/cli/test/*.test.js packages/mcp/test/*.test.js
 
       - name: Run Plumber Inspection
         run: |

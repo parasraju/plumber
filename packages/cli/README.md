@@ -75,7 +75,7 @@ npx plumber-linter uninstall-hook
 
 ### SARIF output for GitHub code scanning
 
-`plumber scan . --format sarif` writes SARIF 2.1.0 JSON to stdout. The file contains one run for `plumber-linter` 1.6.0, every inspection rule (id, name, description, and the plain-English fix in `help.text`), and one result per finding. Each result's `message.text` repeats that finding's explanation and fix. Paths are relative to the scanned directory, and the line is included when the engine recorded one.
+`plumber scan . --format sarif` writes SARIF 2.1.0 JSON to stdout. The file contains one run for `plumber-linter` with its current version, every inspection rule (id, name, description, and the plain-English fix in `help.text`), and one result per finding. Each result's `message.text` repeats that finding's explanation and fix. Paths are relative to the scanned directory, and the line is included when the engine recorded one.
 
 ```bash
 npx plumber-linter scan . --format sarif > results.sarif
@@ -333,6 +333,11 @@ Spots hallucinated library imports invented by LLMs or packages missing from pro
 ---
 
 ## Changelog
+
+## 1.6.2
+- Scan explicitly requested hidden or build directories while still skipping excluded descendants.
+- Recognize test/spec path segments without suppressing checks for ordinary filenames.
+- Leave ambiguous or multiline unreachable statements unchanged during cleanup; report them for manual review.
 
 ## 1.6.1
 Shorter npm description so it shows in full (no code changes).

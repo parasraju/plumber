@@ -12,7 +12,7 @@ export const RULES = [
   { id: "clog/swallowed-error", cat: "Clogs & Dead Code", sev: "HIGH", title: "Swallowed Exception (Silent Failure)", fix: "Log the error or properly re-raise/handle it." },
   { id: "clog/stub-function", cat: "Clogs & Dead Code", sev: "MEDIUM", title: "Unimplemented Stub Function", fix: "Complete missing logic or remove placeholder." },
   { id: "clog/step-comments", cat: "Clogs & Dead Code", sev: "LOW", title: "Robotic AI Step Comments Left Behind", fix: "Clean up AI instructional comments." },
-  { id: "clog/dead-code", cat: "Clogs & Dead Code", sev: "HIGH", title: "Unreachable Dead Code", fix: "Delete unreachable lines or run plumber clean --write." },
+  { id: "clog/dead-code", cat: "Clogs & Dead Code", sev: "HIGH", title: "Unreachable Dead Code", fix: "Review the entire unreachable statement or branch and remove it only when safe." },
   { id: "slop/pointless-wrapper", cat: "Clogs & Dead Code", sev: "LOW", title: "Function That Only Forwards Arguments", fix: "Call underlying function directly." },
   { id: "joint/icon-button", cat: "Joints & Accessibility", sev: "HIGH", title: "Icon Button Without Accessible Name", fix: "Add aria-label attribute to button element." },
   { id: "joint/clickable-div", cat: "Joints & Accessibility", sev: "HIGH", title: "Non-Semantic Clickable Element", fix: "Use native <button type='button'> instead." },
@@ -112,12 +112,20 @@ export function parseTar(buffer) {
   return files;
 }
 
+// Match actual test/spec path components, not arbitrary filename substrings.
+function isTestPath(relPath) {
+  const base = relPath.split("/").pop() || "";
+  return /(?:^|[\/._-])(?:__tests__|tests?|specs?|testing)(?:[\/._-]|$)/i.test(relPath)
+    || /[a-z0-9](?:Tests?|Specs?)\.\w+$/.test(base)
+    || base.toLowerCase() === "conftest.py";
+}
+
 export function inspectFile(relPath, content) {
   const issues = [];
   const lines = content.split("\n");
   const ext = ("." + (relPath.split(".").pop() || "")).toLowerCase();
   const lower = content.toLowerCase();
-  const isTest = relPath.toLowerCase().includes("test") || relPath.toLowerCase().includes("spec");
+  const isTest = isTestPath(relPath);
 
   // 1. Clog: Elided code
   const elidedRe = /(?:\/\/|#|\/\*)\s*(?:\.\.\.|…)?\s*(?:existing\s+code|rest\s+of\s+code|remaining\s+code|code\s+remains|code\s+unchanged)/i;
@@ -348,7 +356,7 @@ export function inspectFile(relPath, content) {
       rule_id: "clog/dead-code",
       title: "Unreachable Dead Code",
       evidence: dead.evidence.slice(0, 100),
-      fix: dead.removable ? "Delete this unreachable line." : "Remove the constant-false branch and its body."
+      fix: dead.removable ? "Review the entire unreachable statement; remove it only when safe, never just its first line." : "Review the constant-false branch and remove its complete body if safe."
     });
   }
 

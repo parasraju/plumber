@@ -2052,3 +2052,6 @@ form[id] {
   .samples-row{flex-wrap:wrap}
   .sample-chip{min-height:27px;display:inline-flex;align-items:center;font-size:10px}
 }
+
+/* Keep a lightweight local poster visible during remote animation loading. */
+img[data-giphy-fallback]{background-position:center;background-size:cover;background-repeat:no-repeat}

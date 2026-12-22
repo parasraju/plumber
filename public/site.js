@@ -23,13 +23,40 @@
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const movies = [...document.querySelectorAll("[data-movie]")];
   const decorativeMedia = [...document.querySelectorAll("[data-motion-animated]")];
+  // Media loops play on first visit. CSS still honors the operating system's
+  // reduced-motion preference for floating windows and scrolling effects.
+  // A visitor can pause every loop with the persistent motion control.
   let explicitMotion = store.get("plumber-motion");
+  const activeMedia = new Set();
+  const visible = (media) => media.getClientRects().length > 0;
+  const heroMedia = decorativeMedia.filter((media) => media.closest(".desktop-decoration"));
+  function updateDecorativeMedia(media) {
+    const paused = explicitMotion === "off";
+    const nextSource = paused ? media.dataset.motionPoster : media.dataset.motionAnimated;
+    if (nextSource && media.getAttribute("src") !== nextSource)
+      media.setAttribute("src", nextSource);
+  }
+  function activateMedia(media) {
+    if (!visible(media)) return;
+    activeMedia.add(media);
+    // Only visible hero clips are prioritized; everything farther down is deferred.
+    if (media.closest(".desktop-decoration")) {
+      media.loading = "eager";
+      media.fetchPriority = "high";
+    }
+    updateDecorativeMedia(media);
+  }
   // GIPHY is an external media source: fall back to a local still if it is unavailable.
   decorativeMedia.forEach((media) => {
     media.addEventListener("error", () => {
+      const source = media.getAttribute("src");
       const fallback = media.dataset.giphyFallback;
-      if (fallback && media.getAttribute("src") !== fallback)
+      if (explicitMotion !== "off" && source === media.dataset.motionAnimated &&
+          source?.endsWith("/200w.webp")) {
+        media.setAttribute("src", source.replace("/200w.webp", "/200w.gif"));
+      } else if (fallback && source !== fallback) {
         media.setAttribute("src", fallback);
+      }
     });
   });
   function refreshMovies() {
@@ -54,18 +81,13 @@
     });
   });
   function applyMotion() {
-    const paused = explicitMotion === "off" ||
-      (explicitMotion !== "on" && reducedMotion.matches);
+    const paused = explicitMotion === "off";
     document.documentElement.dataset.motion = paused ? "off" : "on";
     if (motionBtn) {
       motionBtn.textContent = paused ? "Play GIFs & motion" : "Pause motion";
       motionBtn.setAttribute("aria-pressed", String(paused));
     }
-    decorativeMedia.forEach((media) => {
-      const nextSource = paused ? media.dataset.motionPoster : media.dataset.motionAnimated;
-      if (nextSource && media.getAttribute("src") !== nextSource)
-        media.setAttribute("src", nextSource);
-    });
+    activeMedia.forEach(updateDecorativeMedia);
     refreshMovies();
   }
   if (motionBtn)
@@ -74,9 +96,25 @@
       store.set("plumber-motion", explicitMotion);
       applyMotion();
     });
-  if (typeof reducedMotion.addEventListener === "function")
-    reducedMotion.addEventListener("change", applyMotion);
   applyMotion();
+  // Start visible hero media without waiting for an intersection callback.
+  heroMedia.forEach(activateMedia);
+  if ("IntersectionObserver" in window) {
+    const mediaObserver = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (!entry.isIntersecting || !visible(entry.target)) return;
+        activateMedia(entry.target);
+        mediaObserver.unobserve(entry.target);
+      });
+    }, { rootMargin: "180px 0px", threshold: 0.01 });
+    decorativeMedia.filter((media) => !activeMedia.has(media)).forEach((media) => mediaObserver.observe(media));
+  } else {
+    decorativeMedia.filter((media) => !activeMedia.has(media)).forEach(activateMedia);
+  }
+  // Responsive orientation/viewport changes reveal previously hidden hero clips.
+  window.addEventListener("resize", () => {
+    heroMedia.filter((media) => !activeMedia.has(media)).forEach(activateMedia);
+  }, { passive: true });
 
   // Scroll-triggered reveal, progressively enhanced (all content visible without JS).
   if ("IntersectionObserver" in window && !reducedMotion.matches) {
@@ -286,7 +324,7 @@
     const label = $("badgeRepoLabel");
 
     if (preview) {
-      preview.src = `/badge/${slug}`;
+      if (preview.getAttribute("src") !== `/badge/${slug}`) preview.src = `/badge/${slug}`;
       preview.alt = `Plumber grade for ${slug}`;
     }
     if (label) label.textContent = slug;

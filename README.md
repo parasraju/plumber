@@ -10,7 +10,7 @@
   <a href="https://www.npmjs.com/package/plumber-linter"><img src="https://img.shields.io/npm/v/plumber-linter" alt="npm version"></a>
   <a href="https://www.npmjs.com/package/plumber-linter"><img src="https://img.shields.io/npm/dm/plumber-linter" alt="npm downloads per month"></a>
   <img src="https://img.shields.io/badge/python-3.10%2B-3776AB" alt="Python 3.10 or newer">
-  <img src="https://img.shields.io/badge/license-MIT-555555" alt="MIT license">
+  <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/github/license/parasraju/plumber"></a>
 </p>
 
 ## Why
@@ -74,4 +74,4 @@ plumber server
 
 ## License
 
-MIT. The Python package declares the license in `pyproject.toml`. The npm package declares it in `packages/cli/package.json`.
+[MIT License](LICENSE). The Python package declares the license in `pyproject.toml`. The npm package declares it in `packages/cli/package.json`.

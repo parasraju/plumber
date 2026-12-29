@@ -511,7 +511,7 @@ test('rulesFile and a beside-file pack apply, and a missing pack is not an error
       assert.equal(auto.findings[0].file, '.github/workflows/ci.yml');
       assert.equal(auto.pack.rulesLoaded, 1);
       assert.deepEqual(auto.pack.errors, []);
-      assert.match(auto.pack.path, /\.github\/workflows\/\.plumber-rules\.json$/);
+      assert.match(auto.pack.path.replace(/\\/g, '/'), /\/\.github\/workflows\/\.plumber-rules\.json$/);
       assert.equal(ids(auto).includes('custom/root-only'), false);
 
       const bareRoot = writeRepo({

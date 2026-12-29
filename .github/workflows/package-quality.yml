@@ -1,0 +1,76 @@
+name: Reusable package quality
+
+on:
+  workflow_call:
+    inputs:
+      python:
+        description: Provision Python 3.12 for this package's checks
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify / ${{ matrix.os }} / Node ${{ matrix.node }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        node: [22, 24]
+    steps:
+      - name: Check out the caller's exact candidate
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify revision and PR integration parents
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          case "$GITHUB_EVENT_NAME" in
+            pull_request)
+              test -n "$BASE" && test -n "$HEAD"
+              test "$(git rev-parse HEAD^1)" = "$BASE"
+              test "$(git rev-parse HEAD^2)" = "$HEAD"
+              ;;
+            push) ;;
+            *) echo 'Unsupported gate event' >&2; exit 1 ;;
+          esac
+      - name: Set up Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: ${{ matrix.node }}
+          package-manager-cache: false
+      - name: Set up Python
+        if: inputs.python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Run the caller's package-specific checks
+        run: node .github/ci/verify.mjs
+
+  result:
+    name: Package quality gate
+    needs: verify
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    permissions: {}
+    timeout-minutes: 3
+    steps:
+      - name: Require a successful test matrix
+        shell: bash
+        env:
+          RESULT: ${{ needs.verify.result }}
+        run: |
+          printf 'Package checks: %s\n' "$RESULT"
+          test "$RESULT" = success

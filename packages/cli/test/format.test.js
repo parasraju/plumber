@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { execFileSync } = require('child_process');
+const { execFileSync, spawnSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -69,6 +69,50 @@ test('rules command lists the registered rules', () => {
   assert.match(output, /Plumber Inspection Rules \(36 registered\)/);
   const ids = [...output.matchAll(/\] (\S+) \(/g)].map((match) => match[1]);
   assert.deepEqual(ids, RULE_LEVELS.map(([id]) => id));
+});
+
+test('scan defaults to the current directory when only options are supplied', (t) => {
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'plumber-scan-options-'));
+  t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(cwd, 'app.js'), '// existing code\n');
+  function scan(...args) {
+    return spawnSync(process.execPath, [cli, 'scan', ...args], { cwd, encoding: 'utf8' });
+  }
+
+  const explicit = scan('.', '--format', 'json');
+  assert.equal(explicit.status, 0, explicit.stderr);
+  const implicit = scan('--format', 'json');
+  assert.equal(implicit.status, 0, implicit.stderr);
+  assert.deepEqual(JSON.parse(implicit.stdout), JSON.parse(explicit.stdout));
+
+  const gated = scan('--fail-on', 'high', '--format', 'json');
+  assert.equal(gated.status, 1, gated.stderr);
+  assert.ok(JSON.parse(gated.stdout).issues.some((i) => i.rule_id === 'clog/elided-code'));
+
+  fs.mkdirSync(path.join(cwd, 'clean'));
+  const named = scan('--format', 'json', 'clean', '--fail-on', 'high');
+  assert.equal(named.status, 0, named.stderr);
+  assert.equal(JSON.parse(named.stdout).total_files, 0);
+});
+
+test('scan rejects options without values before scanning', (t) => {
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'plumber-scan-missing-value-'));
+  t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(cwd, 'app.js'), 'const n = 1;\n');
+
+  for (const [args, missing] of [
+    [['--fail-on'], '--fail-on'],
+    [['--format'], '--format'],
+    [['--format', '--fail-on', 'high'], '--format'],
+    [['--fail-on', '--format', 'json'], '--fail-on'],
+    [['.', '--format', 'json', '--fail-on'], '--fail-on'],
+    [['.', '--format', '--fail-on', 'high'], '--format']
+  ]) {
+    const out = spawnSync(process.execPath, [cli, 'scan', ...args], { cwd, encoding: 'utf8' });
+    assert.equal(out.status, 1, args.join(' '));
+    assert.equal(out.stdout, '', args.join(' '));
+    assert.ok(out.stderr.includes(missing + ' requires a value'), out.stderr);
+  }
 });
 
 test('markdown and json output stay byte-identical', () => {

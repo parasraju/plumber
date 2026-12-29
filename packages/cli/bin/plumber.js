@@ -117,7 +117,20 @@ if (cmd === 'mcp') {
 } else if (cmd === 'rules') {
   printRules();
 } else if (cmd === 'scan') {
-  const target = args[1] || '.';
+  for (let i = 1; i < args.length; i++) {
+    if (args[i] !== '--format' && args[i] !== '--fail-on') continue;
+    if (!args[i + 1] || args[i + 1].startsWith('--')) {
+      console.error(`[Error] ${args[i]} requires a value.`);
+      process.exit(1);
+    }
+    i++;
+  }
+  // Leading scan options consume one value each; the positional target is optional.
+  let targetIndex = 1;
+  while (args[targetIndex] === '--format' || args[targetIndex] === '--fail-on') {
+    targetIndex += 2;
+  }
+  const target = args[targetIndex] || '.';
   const fmtIdx = args.indexOf('--format');
   const fmt = fmtIdx !== -1 && args[fmtIdx + 1] ? args[fmtIdx + 1] : 'pretty';
   const failIdx = args.indexOf('--fail-on');

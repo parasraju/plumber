@@ -1,0 +1,16 @@
+name: Package checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    name: Package checks
+    uses: ./.github/workflows/package-quality.yml
+    with:
+      python: true

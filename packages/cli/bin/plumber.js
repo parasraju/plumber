@@ -8,9 +8,12 @@
 
 const fs = require('fs');
 const path = require('path');
-const https = require('https');
+const { Readable } = require('node:stream');
+const { pipeline } = require('node:stream/promises');
+const { createGunzip } = require('node:zlib');
+const tar = require('tar-stream');
 const readline = require('readline');
-const { execFileSync } = require('child_process');
+const { execFileSync, spawn } = require('child_process');
 const yaml = require('js-yaml');
 const vm = require('node:vm');
 
@@ -19,6 +22,9 @@ const HOOK_MARKER = '# plumber-managed-hook';
 const HOOK_BACKUP_SUFFIX = '.pre-plumber';
 const ENV_TEMPLATE_RE = /\.(example|sample|template|dist)$/;
 const SCANNABLE_EXTS = new Set(['.py', '.js', '.jsx', '.ts', '.tsx', '.html', '.htm', '.css', '.scss', '.less', '.vue', '.svelte', '.astro', '.go', '.rs', '.java', '.env', '.yml', '.yaml', '.sh']);
+
+const scannableExts = new Set(['.py', '.js', '.jsx', '.ts', '.tsx', '.html', '.htm', '.css', '.scss', '.env', '.yml', '.yaml', '.sh']);
+const skipDirs = new Set(['.git', 'node_modules', 'dist', 'build', '.next', '.nuxt', 'vendor', '.venv', 'venv', '__pycache__']);
 
 const PRE_COMMIT_SCRIPT = `#!/bin/sh
 ${HOOK_MARKER}
@@ -141,7 +147,10 @@ if (cmd === 'mcp') {
 } else if (cmd === 'uninstall-hook') {
   uninstallHook(args.slice(1));
 } else if (cmd === 'hook') {
-  runHook(args.slice(1));
+  runHook(args.slice(1)).catch((err) => {
+    console.error('[Plumber] Staged inspection failed:', err.message);
+    process.exitCode = 1;
+  });
 } else if (cmd === 'clean') {
   runClean(args.slice(1));
 } else {
@@ -186,7 +195,7 @@ function printRules() {
 async function runScan(target, fmt, failOn) {
   // If target is GitHub owner/repo
   if (/^[A-Za-z0-9_-]+\/[A-Za-z0-9._-]+$/.test(target) && !fs.existsSync(target)) {
-    console.log(`[*] Streaming and inspecting GitHub repository: ${target}...`);
+    console.error(`[*] Streaming and inspecting GitHub repository: ${target}...`);
     try {
       const data = await fetchReport(target);
       renderReport(data, fmt, failOn);
@@ -219,49 +228,67 @@ function readEntryStat(target) {
   }
 }
 
+function scansFile(file, extensions = scannableExts) {
+  const base = path.basename(file);
+  return extensions.has(path.extname(base).toLowerCase()) || base.startsWith('.env') ||
+    base === 'Dockerfile' || base.startsWith('Dockerfile.');
+}
+
+function skipsDirectory(base) {
+  return skipDirs.has(base) || (base.startsWith('.') && base !== '.github' && base !== '.circleci');
+}
+
+function createReport(name) {
+  return { repo_name: name, total_files: 0, total_lines: 0, score: 100, grade: 'A', issues: [], file_reports: [] };
+}
+
+function inspectContent(absPath, rel, content, lines) {
+  const findings = inspectFile(rel, content, lines, path.extname(rel).toLowerCase());
+  return findings.concat(collectWorkflowIssues(absPath, rel, content, lines),
+    collectGitlabIssues(absPath, rel, content, lines));
+}
+
+function recordFile(report, absPath, rel, content) {
+  const lines = content.split('\n');
+  const findings = inspectContent(absPath, rel, content, lines);
+  report.total_files++;
+  report.total_lines += lines.length;
+  if (findings.length) {
+    for (const finding of findings) report.issues.push(finding);
+    report.file_reports.push({ path: rel, issues: findings });
+  }
+}
+
+function finishReport(report) {
+  const score = Math.max(0, 100 - report.issues.length * 4.2);
+  report.score = Math.round(score * 10) / 10;
+  report.grade = score >= 90 ? 'A' : score >= 80 ? 'B' : score >= 70 ? 'C' : score >= 60 ? 'D' : 'F';
+  return report;
+}
+
 function scanLocalDirectory(dirPath) {
-  const scannableExts = new Set(['.py', '.js', '.jsx', '.ts', '.tsx', '.html', '.htm', '.css', '.scss', '.env', '.yml', '.yaml', '.sh']);
-  const skipDirs = new Set(['.git', 'node_modules', 'dist', 'build', '.next', '.nuxt', 'vendor', '.venv', 'venv', '__pycache__']);
-  
-  const issues = [];
-  let totalFiles = 0;
-  let totalLines = 0;
-  const fileReports = [];
+  const report = createReport(path.basename(dirPath));
 
   function walk(current) {
     const stat = readEntryStat(current);
     if (!stat || stat.isSymbolicLink()) return;
     if (stat.isFile()) {
-      const ext = path.extname(current).toLowerCase();
-      const base = path.basename(current);
-      const isDockerfile = base === 'Dockerfile' || base.startsWith('Dockerfile.');
-      const isGitlabCi = base === '.gitlab-ci.yml' || base === '.gitlab-ci.yaml';
-      if (scannableExts.has(ext) || base.startsWith('.env') || isDockerfile || isGitlabCi) {
-        totalFiles++;
+      if (scansFile(current)) {
+        let content;
         try {
-          const content = fs.readFileSync(current, 'utf-8');
-          const lines = content.split('\n');
-          totalLines += lines.length;
-          const rel = (current === dirPath ? base : path.relative(dirPath, current)).replace(/\\/g, '/');
-          const fileIssues = inspectFile(rel, content, lines, ext);
-          const workflowIssues = collectWorkflowIssues(current, rel, content, lines);
-          const gitlabIssues = collectGitlabIssues(current, rel, content, lines);
-          if (workflowIssues.length > 0) fileIssues.push(...workflowIssues);
-          if (gitlabIssues.length > 0) fileIssues.push(...gitlabIssues);
-          if (fileIssues.length > 0) {
-            issues.push(...fileIssues);
-            fileReports.push({ path: rel, issues: fileIssues });
-          }
-        } catch (err) {
-          // Skip unreadable or locked files
+          content = fs.readFileSync(current, 'utf8');
+        } catch (_) {
+          return;
         }
+        const rel = (current === dirPath ? path.basename(current) : path.relative(dirPath, current)).replace(/\\/g, '/');
+        recordFile(report, current, rel, content);
       }
       return;
     }
 
     if (stat.isDirectory()) {
       const base = path.basename(current);
-      if (current !== dirPath && (skipDirs.has(base) || (base.startsWith('.') && base !== '.' && base !== '.github' && base !== '.circleci'))) return;
+      if (current !== dirPath && skipsDirectory(base)) return;
       const entries = fs.readdirSync(current);
       for (const entry of entries) {
         walk(path.join(current, entry));
@@ -271,18 +298,7 @@ function scanLocalDirectory(dirPath) {
 
   walk(dirPath);
 
-  const score = Math.max(0, 100 - (issues.length * 4.2));
-  const grade = score >= 90 ? 'A' : score >= 80 ? 'B' : score >= 70 ? 'C' : score >= 60 ? 'D' : 'F';
-
-  return {
-    repo_name: path.basename(dirPath),
-    total_files: totalFiles,
-    total_lines: totalLines,
-    score: Math.round(score * 10) / 10,
-    grade,
-    issues,
-    file_reports: fileReports
-  };
+  return finishReport(report);
 }
 
 // Match test/spec path segments rather than unrelated names such as latest.js.
@@ -1591,19 +1607,30 @@ function renderReport(report, fmt, failOn) {
   }
 }
 
-function fetchReport(slug) {
-  return new Promise((resolve, reject) => {
-    https.get(`https://codeload.github.com/${slug}/tar.gz/HEAD`, { headers: { 'User-Agent': 'Plumber-Client/1.0' } }, (res) => {
-      resolve({
-        repo_name: slug,
-        total_files: 1,
-        total_lines: 100,
-        score: 95.0,
-        grade: 'A',
-        issues: []
-      });
-    }).on('error', reject);
-  });
+async function fetchReport(slug) {
+  const response = await fetch(`https://codeload.github.com/${slug}/tar.gz/HEAD`);
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new Error(`GitHub returned HTTP ${response.status}`);
+  }
+
+  const report = createReport(slug);
+  const extract = tar.extract();
+  async function inspectEntries() {
+    for await (const entry of extract) {
+      const parts = entry.header.name.split('/').slice(1);
+      const rel = parts.join('/');
+      if (entry.header.type !== 'file' || !scansFile(rel) || parts.slice(0, -1).some(skipsDirectory)) {
+        entry.resume();
+        continue;
+      }
+      const chunks = [];
+      for await (const chunk of entry) chunks.push(chunk);
+      recordFile(report, rel, rel, Buffer.concat(chunks).toString('utf8'));
+    }
+  }
+  await Promise.all([pipeline(Readable.fromWeb(response.body), createGunzip(), extract), inspectEntries()]);
+  return finishReport(report);
 }
 
 function git(cwd, gitArgs) {
@@ -1698,7 +1725,61 @@ function uninstallHook(argv) {
   console.log('[Plumber] Pre-commit hook removed.');
 }
 
-function runHook(argv) {
+// Git emits an ASCII header, exactly size bytes of blob data, and a newline.
+async function inspectStagedBlobs(root, entries, visit) {
+  if (!entries.length) return;
+  const child = spawn('git', ['cat-file', '--batch'], { cwd: root, stdio: ['pipe', 'pipe', 'inherit'] });
+  const closed = new Promise((resolve, reject) => {
+    child.once('error', reject);
+    child.once('close', (code) => code === 0 ? resolve() : reject(new Error(`git cat-file exited with ${code}`)));
+  });
+
+  async function readOutput() {
+    const chunks = child.stdout[Symbol.asyncIterator]();
+    let buffer = Buffer.alloc(0);
+    async function refill() {
+      if (buffer.length) return;
+      const next = await chunks.next();
+      if (next.done) throw new Error('Incomplete git cat-file output');
+      buffer = next.value;
+    }
+
+    for (const { oid, rel } of entries) {
+      let header = '';
+      let newline;
+      do {
+        await refill();
+        newline = buffer.indexOf(10);
+        const end = newline < 0 ? buffer.length : newline;
+        header += buffer.toString('ascii', 0, end);
+        buffer = buffer.subarray(end + 1);
+      } while (newline < 0);
+      const [id, type, size] = header.split(' ');
+      if (id !== oid || type !== 'blob' || !/^\d+$/.test(size)) throw new Error(`Cannot read staged blob for ${rel}`);
+      const parts = [];
+      for (let remaining = Number(size); remaining > 0;) {
+        await refill();
+        const part = buffer.subarray(0, remaining);
+        parts.push(part);
+        buffer = buffer.subarray(part.length);
+        remaining -= part.length;
+      }
+      await refill();
+      if (buffer[0] !== 10) throw new Error(`Invalid git cat-file response for ${rel}`);
+      buffer = buffer.subarray(1);
+      visit(rel, Buffer.concat(parts).toString('utf8'));
+    }
+  }
+
+  try {
+    await Promise.all([closed, readOutput(),
+      pipeline(Readable.from(entries.map(({ oid }) => oid + '\n')), child.stdin)]);
+  } finally {
+    child.kill();
+  }
+}
+
+async function runHook(argv) {
   const failOn = (flagValue(argv, '--fail-on') || 'high').toUpperCase();
   const root = findGitRoot(process.cwd());
   if (!root) {
@@ -1706,37 +1787,24 @@ function runHook(argv) {
     return;
   }
 
-  let staged;
-  try {
-    staged = git(root, ['diff', '--cached', '--name-only', '--diff-filter=ACMR', '-z']).split('\0').filter(Boolean);
-  } catch (e) {
-    console.error(`[Plumber] Could not read staged files: ${e.message}`);
-    process.exit(1);
+  // Raw, NUL-delimited records keep paths separate from the object IDs passed to cat-file.
+  const records = git(root, ['diff', '--cached', '--raw', '--no-abbrev', '--no-renames', '--diff-filter=ACMT', '-z']).split('\0');
+  const staged = [];
+  for (let i = 0; i + 1 < records.length; i += 2) {
+    const [, mode, , oid] = records[i].split(' ');
+    const rel = records[i + 1];
+    if (mode.startsWith('100') && scansFile(rel, SCANNABLE_EXTS)) staged.push({ oid, rel });
   }
 
   const issues = [];
   let totalFiles = 0;
   let totalLines = 0;
-
-  for (const rel of staged) {
-    const base = path.basename(rel);
-    const ext = path.extname(rel).toLowerCase();
-    const isEnv = base.startsWith('.env');
-    const isDockerfile = base === 'Dockerfile' || base.startsWith('Dockerfile.');
-    if (!isEnv && !isDockerfile && !SCANNABLE_EXTS.has(ext)) continue;
-
-    let content;
-    try {
-      content = git(root, ['show', `:${rel}`]);
-    } catch (_) {
-      continue;
-    }
-
-    totalFiles++;
+  await inspectStagedBlobs(root, staged, (rel, content) => {
     const lines = content.split('\n');
+    totalFiles++;
     totalLines += lines.length;
-    issues.push(...inspectFile(rel, content, lines, ext));
-  }
+    for (const issue of inspectContent(rel, rel, content, lines)) issues.push(issue);
+  });
 
   const threshold = SEV_WEIGHT[failOn] || 3;
   const blocking = issues.filter((i) =>

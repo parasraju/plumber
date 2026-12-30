@@ -406,3 +406,27 @@ test('readme documents plumber_fix with the fake SHA and the 1.4.0 line', () => 
   assert.ok(readme.includes('## 1.4.0\nNew tool plumber_fix: pins actions to the SHAs you pass and returns the fixed config text; everything else is reported, not changed.'));
   assert.ok(readme.includes('| `plumber_fix` |'));
 });
+
+test('remaining findings follow custom rules on the edited config', async () => {
+  const rules = ['v1', FAKE_SHA].map((ref, index) => ({
+    id: 'custom/ref-' + index, severity: 'LOW', title: 'Review reference',
+    pattern: 'example/deploy@' + ref, fix: 'Check reference.'
+  }));
+  const root = writeRepo({ 'rules.json': JSON.stringify({ rules }) });
+  try {
+    await withClient(root, async client => {
+      const args = { configText: QUOTED, rulesFile: 'rules.json' };
+      const fixed = jsonOf(await client.callTool({
+        name: 'plumber_fix', arguments: { ...args, pins: { 'example/deploy@v1': FAKE_SHA } }
+      }));
+      const rescanned = jsonOf(await client.callTool({
+        name: 'plumber_scan_config', arguments: { ...args, configText: fixed.fixedText }
+      }));
+      assert.deepEqual(rescanned.findings.map(f => f.rule_id), ['custom/ref-1']);
+      assert.deepEqual(fixed.remainingFindings.map(f => f.rule_id), ['custom/ref-1']);
+      assert.equal(fixed.counts.remaining, 1);
+    });
+  } finally {
+    removeRepo(root);
+  }
+});

@@ -19,6 +19,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { Worker } = require('node:worker_threads');
 const { Server } = require('@modelcontextprotocol/sdk/server/index.js');
 const { StdioServerTransport } = require('@modelcontextprotocol/sdk/server/stdio.js');
 const {
@@ -149,17 +150,20 @@ function formatReport(report) {
     `Files: ${report.total_files} | Issues: ${report.issues.length}`
   ].join('\n');
   const banner = formatPackBanner(report.pack);
-  const top = banner ? `${header}\n${banner}` : header;
+  const skipped = report.skipped_paths || [];
+  const warnings = skipped.map(entry => `Skipped ${entry.path} (${entry.code})`);
+  const top = [header, banner, ...warnings].filter(Boolean).join('\n');
 
   // v1.0.1 fix: do not report "No issues found." when nothing was scanned.
   // Repro (v1.0.0): plumber_scan { target: ".github/workflows/ci.yml" } (or a
   //   Dockerfile, or an empty dir) -> "Score: 100/100 (Grade A) ... No issues found."
   if (report.total_files === 0) {
+    if (skipped.length) return `${top}\n\nNo files could be checked.`;
     return `${top}\n\nNo scannable files found, so nothing was checked. Supported: ${SCANNABLE_EXTS.join(' ')} and .env* files.`;
   }
 
   if (report.issues.length === 0) {
-    return `${top}\n\nNo issues found.`;
+    return skipped.length ? `${top}\n\nNo issues found in the checked files.` : `${top}\n\nNo issues found.`;
   }
 
   const locations = new Map();
@@ -434,6 +438,24 @@ function runListRulesTool(args) {
   return lines.join('\n');
 }
 
+// Serialize repository scans so concurrent requests cannot exhaust worker threads.
+let previousScan = Promise.resolve();
+function queueScan(args) {
+  const scan = previousScan.then(() => new Promise((resolve, reject) => {
+    const worker = new Worker(require.resolve('../src/scan-worker.js'), { workerData: args });
+    let response;
+    worker.once('message', message => { response = message; });
+    worker.once('error', reject);
+    worker.once('exit', code => {
+      if (code !== 0 || !response) reject(new Error(`Scan worker exited without a result (code ${code})`));
+      else if (response.error) reject(new McpError(response.error.code, response.error.message));
+      else resolve(response.text);
+    });
+  }));
+  previousScan = scan.catch(() => {});
+  return scan;
+}
+
 async function main() {
   const server = new Server(SERVER_INFO, { capabilities: { tools: {} } });
 
@@ -445,7 +467,7 @@ async function main() {
     let text;
 
     if (name === 'plumber_scan') {
-      text = runScanTool(args);
+      text = await queueScan(args);
     } else if (name === 'plumber_list_rules') {
       text = runListRulesTool(args);
     } else if (name === 'plumber_scan_text') {
@@ -469,7 +491,9 @@ async function main() {
   process.stderr.write('Plumber MCP stdio server started\n');
 }
 
-main().catch((error) => {
+module.exports = { runScanTool };
+
+if (require.main === module) main().catch((error) => {
   process.stderr.write(`[plumber-mcp] Failed to start: ${error.stack || error.message}\n`);
   process.exit(1);
 });

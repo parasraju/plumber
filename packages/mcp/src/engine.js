@@ -82,13 +82,19 @@ function scanLocalDirectory(dirPath, options) {
   let totalLines = 0;
   const fileReports = [];
 
+  const skippedPaths = [];
+  function recordSkipped(current, err) {
+    if (!['ENOENT', 'EACCES', 'EPERM', 'ELOOP', 'ENOTDIR', 'EISDIR', 'EBUSY'].includes(err.code)) throw err;
+    skippedPaths.push({ path: path.relative(dirPath, current) || path.basename(current), code: err.code });
+  }
+
   function walk(current, onlyWorkflows) {
     let stat;
     try {
       stat = fs.lstatSync(current);
     } catch (err) {
-      if (err && ['ENOENT', 'EACCES', 'EPERM', 'ELOOP', 'ENOTDIR'].includes(err.code)) return;
-      throw err;
+      recordSkipped(current, err);
+      return;
     }
     // Don't follow symlinks: they may be broken, cyclic or outside the target.
     if (stat.isSymbolicLink()) return;
@@ -103,27 +109,28 @@ function scanLocalDirectory(dirPath, options) {
       // no workflow files keeps the previous file set.
       if (onlyWorkflows && !workflowFile) return;
       if (scannableExts.has(ext) || base.startsWith('.env') || workflowFile) {
-        totalFiles++;
+        let content;
         try {
-          const content = fs.readFileSync(current, 'utf-8');
-          const lines = content.split('\n');
-          totalLines += lines.length;
-          const fileIssues = inspectFile(rel, content, lines, ext, false);
-          if (pack) {
-            try {
-              fileIssues.push(...collectPackIssues(rel, content, lines, pack));
-            } catch (packErr) {
-              notePackError(pack, `Pack rules failed on ${rel}: ${packErr.message}`);
-            }
-          }
-          if (fileIssues.length > 0) {
-            issues.push(...fileIssues);
-            fileReports.push({ path: rel, issues: fileIssues });
-          }
+          content = fs.readFileSync(current, 'utf-8');
         } catch (err) {
-          // Unreadable or locked file: skip it, matching the CLI's behavior.
-          void err;
+          recordSkipped(current, err);
+          return;
         }
+        const lines = content.split('\n');
+        totalLines += lines.length;
+        const fileIssues = inspectFile(rel, content, lines, ext, false);
+        if (pack) {
+          try {
+            fileIssues.push(...collectPackIssues(rel, content, lines, pack));
+          } catch (packErr) {
+            notePackError(pack, `Pack rules failed on ${rel}: ${packErr.message}`);
+          }
+        }
+        if (fileIssues.length > 0) {
+          issues.push(...fileIssues);
+          fileReports.push({ path: rel, issues: fileIssues });
+        }
+        totalFiles++;
       }
       return;
     }
@@ -136,13 +143,15 @@ function scanLocalDirectory(dirPath, options) {
       //   with an AKIA key inside -> "Files: 0 | Issues: 0 ... No issues found."
       if (current !== dirPath && (skipDirs.has(base) || base.startsWith('.'))) {
         if (base !== '.github' || onlyWorkflows) return;
-        const entries = fs.readdirSync(current);
-        for (const entry of entries) {
-          walk(path.join(current, entry), true);
-        }
+        onlyWorkflows = true;
+      }
+      let entries;
+      try {
+        entries = fs.readdirSync(current);
+      } catch (err) {
+        recordSkipped(current, err);
         return;
       }
-      const entries = fs.readdirSync(current);
       for (const entry of entries) {
         walk(path.join(current, entry), onlyWorkflows);
       }
@@ -161,6 +170,7 @@ function scanLocalDirectory(dirPath, options) {
     score: Math.round(score * 10) / 10,
     grade,
     issues,
+    skipped_paths: skippedPaths,
     file_reports: fileReports
   };
   if (pack) report.pack = pack;
@@ -1359,7 +1369,7 @@ function fixConfig(text, filename, options) {
   const parts = splitKeepingBreaks(text);
   const lines = parts.lines.slice();
   const appliedFixes = [];
-  const remainingFindings = [];
+  let finalFindings = scanned.findings;
   const used = new Set();
   const written = new Set();
   const replaced = new Set();
@@ -1390,7 +1400,6 @@ function fixConfig(text, filename, options) {
         }
       }
     }
-    remainingFindings.push(toRemaining(finding, githubActions));
   }
 
   const unusedPins = [];
@@ -1410,6 +1419,7 @@ function fixConfig(text, filename, options) {
       configType: opts.configType,
       pack: opts.pack || undefined
     });
+    finalFindings = check.findings;
     const checkParts = splitKeepingBreaks(fixedText);
     for (let i = 0; i < check.findings.length; i++) {
       const finding = check.findings[i];
@@ -1421,6 +1431,7 @@ function fixConfig(text, filename, options) {
     }
   }
 
+  const remainingFindings = finalFindings.map(finding => toRemaining(finding, githubActions));
   return {
     fixedText: fixedText,
     appliedFixes: appliedFixes,
